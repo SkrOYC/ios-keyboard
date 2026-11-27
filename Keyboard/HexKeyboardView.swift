@@ -119,27 +119,17 @@ final class HexKeyboardView: UIView {
         glassRenderer.frame = bounds
         glassRenderer.update(geometry: g)
         for (index, placed) in g.placedKeys.enumerated() {
-            labels[index].frame = keyFrame(for: placed, stroke: g.stroke)
+            labels[index].frame = keyFrame(for: placed)
         }
         refresh()
         layoutPicker()
         CATransaction.commit()
     }
 
-    private func keyFrame(for placed: HexGeometry.PlacedKey, stroke: Double) -> CGRect {
-        var minX = Double.infinity
-        var minY = Double.infinity
-        var maxX = -Double.infinity
-        var maxY = -Double.infinity
-        for point in placed.polygon {
-            minX = min(minX, point.x)
-            minY = min(minY, point.y)
-            maxX = max(maxX, point.x)
-            maxY = max(maxY, point.y)
-        }
-        let inset = stroke / 2
-        return CGRect(x: minX - inset, y: minY - inset,
-                      width: maxX - minX + stroke, height: maxY - minY + stroke)
+    private func keyFrame(for placed: HexGeometry.PlacedKey) -> CGRect {
+        let bounds = placed.hitBounds
+        return CGRect(x: bounds.minX, y: bounds.minY,
+                      width: bounds.maxX - bounds.minX, height: bounds.maxY - bounds.minY)
     }
 
     private func refresh() {
