@@ -4,6 +4,10 @@ import UIKit
 enum DebugLog {
     private static let labels = NSHashTable<UILabel>.weakObjects()
     private static let maxLogBytes: UInt64 = 64 * 1024
+    private static let maxPendingBytes = 1024
+    private static let flushInterval: TimeInterval = 0.25
+    private static var pendingData = Data()
+    private static var lastFlush = Date.distantPast
 
     private static let logURL: URL? = FileManager.default
         .urls(for: .cachesDirectory, in: .userDomainMask).first?
@@ -40,7 +44,20 @@ enum DebugLog {
     }
 
     private static func append(_ text: String) {
-        guard let url = logURL, let data = text.data(using: .utf8) else { return }
+        guard logURL != nil, let data = text.data(using: .utf8) else { return }
+        pendingData.append(data)
+        let now = Date()
+        guard pendingData.count >= maxPendingBytes || now.timeIntervalSince(lastFlush) >= flushInterval else { return }
+        flush(now)
+    }
+
+    static func flushPending() { flush(Date()) }
+
+    private static func flush(_ now: Date) {
+        guard let url = logURL, !pendingData.isEmpty else { return }
+        let data = pendingData
+        pendingData.removeAll(keepingCapacity: true)
+        lastFlush = now
         let fm = FileManager.default
         if let size = (try? fm.attributesOfItem(atPath: url.path)[.size] as? UInt64), size > maxLogBytes {
             try? fm.removeItem(at: url)

@@ -89,6 +89,9 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.cancelTouches()
         keyboard.resetCapsLock()
         diagnose("hidden")
+        #if DEVTOOLS
+        DebugLog.flushPending()
+        #endif
     }
 
     private func perform(_ action: KeyboardAction) {

@@ -47,7 +47,26 @@ struct HexGeometry {
         let center: HexPoint
         let polygon: [HexPoint]
         let isDuplicate: Bool
+        let hitBounds: (minX: Double, minY: Double, maxX: Double, maxY: Double)
         var slot: Int { key.slot }
+
+        init(key: HexKey, center: HexPoint, polygon: [HexPoint], isDuplicate: Bool, hitPadding: Double) {
+            self.key = key
+            self.center = center
+            self.polygon = polygon
+            self.isDuplicate = isDuplicate
+            var minX = Double.infinity
+            var minY = Double.infinity
+            var maxX = -Double.infinity
+            var maxY = -Double.infinity
+            for point in polygon {
+                minX = min(minX, point.x)
+                minY = min(minY, point.y)
+                maxX = max(maxX, point.x)
+                maxY = max(maxY, point.y)
+            }
+            hitBounds = (minX - hitPadding, minY - hitPadding, maxX + hitPadding, maxY + hitPadding)
+        }
     }
 
     init(layout: HexLayout) {
@@ -83,13 +102,15 @@ struct HexGeometry {
         placedKeys = keys.map { key in
             let point = center(of: key)
             return PlacedKey(key: key, center: point,
-                             polygon: polygon(center: point, apothem: apothem - stroke / 2), isDuplicate: false)
+                             polygon: polygon(center: point, apothem: apothem - stroke / 2),
+                             isDuplicate: false, hitPadding: stroke / 2)
         } + (split ? (12..<16).map { slot in
             let key = HexKey(slot: slot)
             var point = center(of: key)
             point.x += rightOffset - leftOffset
             return PlacedKey(key: key, center: point,
-                             polygon: polygon(center: point, apothem: apothem - stroke / 2), isDuplicate: true)
+                             polygon: polygon(center: point, apothem: apothem - stroke / 2),
+                             isDuplicate: true, hitPadding: stroke / 2)
         } : [])
     }
 
@@ -113,6 +134,9 @@ struct HexGeometry {
     /// Match the filled polygon and its round-join stroke; visible gaps stay inert.
     func key(at point: HexPoint) -> HexKey? {
         placedKeys.first { placed in
+            let bounds = placed.hitBounds
+            guard point.x >= bounds.minX, point.x <= bounds.maxX,
+                  point.y >= bounds.minY, point.y <= bounds.maxY else { return false }
             let vertices = placed.polygon
             var inside = true
             var edgeDistance = Double.infinity
