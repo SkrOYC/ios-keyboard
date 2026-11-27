@@ -138,6 +138,8 @@ run_tests() {
     wait "$popup_capture_pid" 2>/dev/null || true
     collect_extension_diagnostics "$probe_name" || true
     python3 scripts/report-repeat-actions.py "$simulator" "build/DerivedData/Build/Products/${probe_configuration}-iphonesimulator/Keyboard.appex/Info.plist" || true
+    python3 scripts/report-memory-footprint.py "$simulator" "build/DerivedData/Build/Products/${probe_configuration}-iphonesimulator/Keyboard.appex/Info.plist" > "build/${probe_name}-memory.txt" 2>&1 || true
+    cat "build/${probe_name}-memory.txt"
     /usr/bin/xcrun simctl io "$simulator" screenshot "$PWD/build/${probe_name}-failure.png" || true
     /usr/bin/xcrun xcresulttool export attachments --path "$probe_result" --output-path "$probe_screenshots" || true
     report_failure "$probe_log"
@@ -150,6 +152,8 @@ run_tests() {
   /usr/bin/xcrun xcresulttool export attachments --path "$probe_result" --output-path "$probe_screenshots"
   /usr/bin/xcrun simctl io "$simulator" screenshot "$PWD/build/${probe_name}.png"
   python3 scripts/report-repeat-actions.py "$simulator" "build/DerivedData/Build/Products/${probe_configuration}-iphonesimulator/Keyboard.appex/Info.plist" || true
+  python3 scripts/report-memory-footprint.py "$simulator" "build/DerivedData/Build/Products/${probe_configuration}-iphonesimulator/Keyboard.appex/Info.plist" > "build/${probe_name}-memory.txt" 2>&1 || true
+  cat "build/${probe_name}-memory.txt"
   rg 'KEYBOARD_SELECTION|REPEAT_DELETE' "$probe_log" || true
   tail -n 25 "$probe_log"
   return "$capture_result"

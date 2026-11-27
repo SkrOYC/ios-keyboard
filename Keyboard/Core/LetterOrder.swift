@@ -1,6 +1,6 @@
 import Foundation
 
-enum LetterOrder: String, CaseIterable {
+enum LetterOrder: String, CaseIterable, Equatable {
     case familiar
     case thumbSplit
     case keepEA
@@ -21,12 +21,25 @@ enum LetterOrder: String, CaseIterable {
         }
     }
 
-    func letter(at index: Int) -> String { String(Array(letters)[index]) }
+    private static let familiarLetters = "wqzeasxtrdcgfnvyuhmiljbopk".map(String.init)
+    private static let thumbSplitLetters = "wqztnsxlrdcgfmvyuhaiejbopk".map(String.init)
+    private static let keepEALetters = "wqzueaxyoijgtcvfrhmdnsbkpl".map(String.init)
+
+    private var letterValues: [String] {
+        switch self {
+        case .familiar: return Self.familiarLetters
+        case .thumbSplit: return Self.thumbSplitLetters
+        case .keepEA: return Self.keepEALetters
+        }
+    }
+
+    func letter(at index: Int) -> String { letterValues[index] }
 }
 
 enum SymbolLayer {
     static let symbols = "()\"'-:;147*2580369#$%+=@&/"
-    static func symbol(at index: Int) -> String { String(Array(symbols)[index]) }
+    private static let symbolValues = symbols.map(String.init)
+    static func symbol(at index: Int) -> String { symbolValues[index] }
 }
 
 enum KeyboardLayer: Equatable { case letters, symbols }
