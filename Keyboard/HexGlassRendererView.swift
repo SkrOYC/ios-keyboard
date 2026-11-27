@@ -1,12 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// Renders native glass shapes while UIKit retains every touch and accessible key.
+/// Renders native glass shapes while UIKit retains every touch, label, and accessible key.
 final class HexGlassRendererView: UIView {
     private var content: (UIView & UIContentView)?
     private var items: [HexGlassItem] = []
     private var pressed: Set<Int> = []
-    private var obscured: Set<Int> = []
     private var surfaces: [HexGlassSurface] = []
     var highlightExposure = 1.0 {
         didSet { if oldValue != highlightExposure { render() } }
@@ -28,10 +27,9 @@ final class HexGlassRendererView: UIView {
 
     required init?(coder: NSCoder) { fatalError("Use init()") }
 
-    func update(geometry: HexGeometry, labels: [UILabel]) {
+    func update(geometry: HexGeometry) {
         let surfaces = geometry.placedKeys.enumerated().map { index, placed in
-            HexGlassSurface(id: index, polygon: placed.polygon,
-                            stroke: geometry.stroke, label: labels[index])
+            HexGlassSurface(id: index, polygon: placed.polygon, stroke: geometry.stroke)
         }
         update(surfaces: surfaces, size: CGSize(width: geometry.width, height: geometry.height))
     }
@@ -54,20 +52,19 @@ final class HexGlassRendererView: UIView {
             polygon.apply(CGAffineTransform(translationX: -frame.minX, y: -frame.minY))
             let border = polygon.cgPath.copy(strokingWithWidth: stroke, lineCap: .round,
                                              lineJoin: .round, miterLimit: 10)
+            let footprint = polygon.cgPath.union(border)
+            var backToCanvas = CGAffineTransform(translationX: frame.minX, y: frame.minY)
+            let canvasFootprint = footprint.copy(using: &backToCanvas) ?? footprint
             return HexGlassItem(id: surface.id, frame: frame,
-                                footprint: polygon.cgPath.union(border), label: surface.label)
+                                footprint: footprint, canvasFootprint: canvasFootprint)
         }
-        for item in items { item.label.isHidden = obscured.contains(item.id) }
         render()
     }
 
-    func setFeedback(pressed slots: Set<Int>, obscured hidden: Set<Int> = []) {
+    func setFeedback(pressed slots: Set<Int>) {
         let visible = slots.intersection(renderedSlots)
-        let covered = hidden.intersection(renderedSlots)
-        guard visible != pressed || covered != obscured else { return }
+        guard visible != pressed else { return }
         pressed = visible
-        obscured = covered
-        for item in items { item.label.isHidden = covered.contains(item.id) }
         render()
     }
 
@@ -77,7 +74,7 @@ final class HexGlassRendererView: UIView {
         layer.preferredDynamicRange = lowPower ? .constrainedHigh : .high
         let hdr = !lowPower && (window?.screen.currentEDRHeadroom ?? 1) > 1
             && (window?.screen.potentialEDRHeadroom ?? 1) > 1
-        let canvas = HexGlassCanvas(items: items, pressed: pressed, obscured: obscured,
+        let canvas = HexGlassCanvas(items: items, pressed: pressed,
                                     size: renderedSize, accent: Color(uiColor: tintColor),
                                     exposure: highlightExposure, hdr: hdr)
         let configuration = UIHostingConfiguration { canvas }
@@ -112,63 +109,69 @@ struct HexGlassSurface: Equatable {
     let id: Int
     let polygon: [HexPoint]
     let stroke: Double
-    let label: UILabel
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.id == rhs.id && lhs.polygon == rhs.polygon && lhs.stroke == rhs.stroke && lhs.label === rhs.label
-    }
 }
 
 private struct HexGlassItem: Identifiable {
     let id: Int
     let frame: CGRect
     let footprint: CGPath
-    let label: UILabel
+    let canvasFootprint: CGPath
 }
 
 private struct HexGlassCanvas: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    @Namespace private var effects
     let items: [HexGlassItem]
     let pressed: Set<Int>
-    let obscured: Set<Int>
     let size: CGSize
     let accent: Color
     let exposure: Double
     let hdr: Bool
 
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
-            ZStack {
-                ForEach(items) { item in
-                    let down = pressed.contains(item.id)
+        ZStack {
+            Color.clear
+                .frame(width: size.width, height: size.height)
+                .glassEffect(.regular, in: HexGlassFootprint(outline: compositeFootprint, size: size))
+            ForEach(items) { item in
+                if pressed.contains(item.id) {
                     let shape = HexGlassFootprint(outline: item.footprint, size: item.frame.size)
-                    HexGlassLabel(label: item.label)
-                        .opacity(obscured.contains(item.id) ? 0 : 1)
-                        .frame(width: item.frame.width, height: item.frame.height)
-                        .glassEffect(.regular, in: shape)
-                        .overlay {
-                            if down {
-                                shape.fill(colorScheme == .dark ? Color.white.opacity(0.24) : Color.black.opacity(0.14))
-                                if colorScheme == .dark && hdr {
-                                    shape.fill(Color(uiColor: UIColor(red: 1, green: 1, blue: 1, alpha: 0.16,
-                                                                       linearExposure: CGFloat(pow(2, exposure)))))
-                                }
-                                shape.stroke(accent.opacity(0.8), lineWidth: 2)
-                            }
+                    ZStack {
+                        shape.fill(colorScheme == .dark ? Color.white.opacity(0.24) : Color.black.opacity(0.14))
+                        if colorScheme == .dark && hdr {
+                            shape.fill(Color(uiColor: UIColor(red: 1, green: 1, blue: 1, alpha: 0.16,
+                                                               linearExposure: CGFloat(pow(2, exposure)))))
                         }
-                        .glassEffectID(item.id, in: effects)
-                        .scaleEffect(down && !reduceMotion ? 0.975 : 1)
-                        .position(x: item.frame.midX, y: item.frame.midY)
-                        .animation(reduceMotion ? nil : .easeOut(duration: down ? 0.08 : 0.16), value: down)
+                        shape.stroke(accent.opacity(0.8), lineWidth: 2)
+                    }
+                    .frame(width: item.frame.width, height: item.frame.height)
+                    .scaleEffect(reduceMotion ? 1 : 0.975)
+                    .position(x: item.frame.midX, y: item.frame.midY)
                 }
             }
-            .frame(width: size.width, height: size.height)
         }
+        .frame(width: size.width, height: size.height)
         .environment(\.layoutDirection, .leftToRight)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private var compositeFootprint: CGPath {
+        let composite = CGMutablePath()
+        for item in items {
+            guard pressed.contains(item.id), !reduceMotion else {
+                composite.addPath(item.canvasFootprint)
+                continue
+            }
+            let scale: CGFloat = 0.975
+            var compression = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+                                                tx: (1 - scale) * item.frame.midX,
+                                                ty: (1 - scale) * item.frame.midY)
+            if let compressed = item.canvasFootprint.copy(using: &compression) {
+                composite.addPath(compressed)
+            }
+        }
+        return composite
     }
 }
 
@@ -181,11 +184,4 @@ private struct HexGlassFootprint: Shape {
                                           d: rect.height / size.height, tx: rect.minX, ty: rect.minY)
         return Path(outline).applying(transform)
     }
-}
-
-private struct HexGlassLabel: UIViewRepresentable {
-    let label: UILabel
-
-    func makeUIView(context: Context) -> UILabel { label }
-    func updateUIView(_ view: UILabel, context: Context) {}
 }

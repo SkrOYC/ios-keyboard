@@ -2,6 +2,17 @@ import UIKit
 
 /// Draw keycaps over the system's Liquid Glass platter without an opaque tray.
 final class HexKeyboardView: UIView {
+    private struct KeyPresentationState: Equatable {
+        let layer: KeyboardLayer
+        let order: LetterOrder
+        let capsLock: Bool
+        let trackpadActive: Bool
+        let needsGlobe: Bool
+        let scale: Double
+        let apothem: Double
+        let placedCount: Int
+    }
+
     var onAction: ((KeyboardAction) -> Void)?
     var onDiagnostic: ((String) -> Void)?
     private var machine = TouchMachine(geometry: HexGeometry())
@@ -16,6 +27,12 @@ final class HexKeyboardView: UIView {
     private var holdTimers: [Int: Timer] = [:]
     private var popupRenderers: [Int: PopupPlateView] = [:]
     private var configuredLayout: HexLayout?
+    private var keyPresentationState: KeyPresentationState?
+    private var presentationRevision = 0
+    private var popupCoverage: [CGRect] = []
+    private var popupObscuredRevision = -1
+    private var cachedPopupObscured: Set<Int> = []
+    private var labelPressedSlots: Set<Int> = []
 
     var geometry: HexGeometry { machine.geometry }
 
@@ -62,7 +79,9 @@ final class HexKeyboardView: UIView {
             label.textColor = .label
             label.isUserInteractionEnabled = false
             label.isAccessibilityElement = false
+            label.accessibilityElementsHidden = true
             labels.append(label)
+            addSubview(label)
             guard index < 28 else { continue }
             let key = HexKey(slot: index)
             let element = KeyAccessibilityElement(accessibilityContainer: self)
@@ -98,19 +117,75 @@ final class HexKeyboardView: UIView {
             keyElements[key.slot].accessibilityFrameInContainerSpace = rect
         }
         glassRenderer.frame = bounds
-        glassRenderer.update(geometry: g, labels: labels)
+        glassRenderer.update(geometry: g)
+        for (index, placed) in g.placedKeys.enumerated() {
+            labels[index].frame = keyFrame(for: placed, stroke: g.stroke)
+        }
         refresh()
         layoutPicker()
         CATransaction.commit()
     }
 
+    private func keyFrame(for placed: HexGeometry.PlacedKey, stroke: Double) -> CGRect {
+        var minX = Double.infinity
+        var minY = Double.infinity
+        var maxX = -Double.infinity
+        var maxY = -Double.infinity
+        for point in placed.polygon {
+            minX = min(minX, point.x)
+            minY = min(minY, point.y)
+            maxX = max(maxX, point.x)
+            maxY = max(maxY, point.y)
+        }
+        let inset = stroke / 2
+        return CGRect(x: minX - inset, y: minY - inset,
+                      width: maxX - minX + stroke, height: maxY - minY + stroke)
+    }
+
     private func refresh() {
         let pressedSlots = Set(machine.contacts.values.compactMap { $0.direction == nil ? $0.startKey?.slot : nil })
-        let pressed = Set(machine.geometry.placedKeys.enumerated().compactMap {
-            pressedSlots.contains($0.element.slot) ? $0.offset : nil
-        })
+        var pressed = Set<Int>()
+        for (index, placed) in machine.geometry.placedKeys.enumerated() where pressedSlots.contains(placed.slot) {
+            pressed.insert(index)
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        refreshKeyPresentationIfNeeded()
+        let obscured = refreshPopups()
+        for (index, label) in labels.enumerated() {
+            label.isHidden = pickerPanel != nil || index >= machine.geometry.placedKeys.count || obscured.contains(index)
+        }
+        if pressed != labelPressedSlots {
+            let reduceMotion = UIAccessibility.isReduceMotionEnabled
+            for (index, label) in labels.enumerated() {
+                let down = pressed.contains(index)
+                let target: CGAffineTransform = down && !reduceMotion
+                    ? CGAffineTransform(scaleX: 0.975, y: 0.975) : .identity
+                if reduceMotion {
+                    label.transform = target
+                } else {
+                    UIView.animate(withDuration: down ? 0.08 : 0.16, delay: 0,
+                                   options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction]) {
+                        label.transform = target
+                    }
+                }
+            }
+            labelPressedSlots = pressed
+        }
+        glassRenderer.setFeedback(pressed: pressed)
+        CATransaction.commit()
+    }
+
+    private func refreshKeyPresentationIfNeeded() {
+        let state = KeyPresentationState(layer: machine.layer, order: machine.order,
+                                         capsLock: machine.capsLock,
+                                         trackpadActive: machine.isTrackpadActive,
+                                         needsGlobe: machine.needsGlobe,
+                                         scale: machine.scale, apothem: machine.geometry.apothem,
+                                         placedCount: machine.geometry.placedKeys.count)
+        guard state != keyPresentationState else { return }
+        keyPresentationState = state
+        presentationRevision += 1
         for (index, placed) in machine.geometry.placedKeys.enumerated() {
             let key = placed.key
             let title = keyLabel(key, layer: machine.layer, order: machine.order, capsLock: machine.capsLock)
@@ -128,9 +203,6 @@ final class HexKeyboardView: UIView {
             element.accessibilityValue = key.isLayer ? (machine.capsLock ? "Caps lock on" : "Caps lock off") : nil
             element.accessibilityCustomActions = customActions(for: key)
         }
-        let obscured = refreshPopups()
-        glassRenderer.setFeedback(pressed: pressed, obscured: obscured)
-        CATransaction.commit()
     }
 
     private func activate(_ key: HexKey) {
@@ -245,8 +317,16 @@ final class HexKeyboardView: UIView {
             if opened { onDiagnostic?(contact.startKey?.isPeriod == true ? "punctuation" : "mode options") }
         }
         // Obscure only glyphs covered by the floating punctuation surfaces.
-        guard !coverage.isEmpty else { return [] }
-        return Set(machine.geometry.placedKeys.enumerated().compactMap { index, placed in
+        guard coverage != popupCoverage || popupObscuredRevision != presentationRevision else {
+            return cachedPopupObscured
+        }
+        popupCoverage = coverage
+        popupObscuredRevision = presentationRevision
+        guard !coverage.isEmpty else {
+            cachedPopupObscured = []
+            return []
+        }
+        cachedPopupObscured = Set(machine.geometry.placedKeys.enumerated().compactMap { index, placed in
             let center = placed.center
             let size = labels[index].sizeThatFits(CGSize(width: machine.geometry.radius * 2,
                                                           height: machine.geometry.apothem * 2))
@@ -254,6 +334,7 @@ final class HexKeyboardView: UIView {
                                width: size.width, height: size.height)
             return coverage.contains { $0.intersects(glyph) } ? index : nil
         })
+        return cachedPopupObscured
     }
 
     private func customActions(for key: HexKey) -> [UIAccessibilityCustomAction] {

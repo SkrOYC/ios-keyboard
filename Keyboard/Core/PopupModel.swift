@@ -16,7 +16,7 @@ enum PopupChoice: Equatable {
     }
 }
 
-struct PopupModel {
+struct PopupModel: Equatable {
     struct CellRect: Equatable {
         let x: Double
         let y: Double
@@ -27,7 +27,7 @@ struct PopupModel {
              HexPoint(x: x + width, y: y + height), HexPoint(x: x, y: y + height)]
         }
     }
-    struct Entry {
+    struct Entry: Equatable {
         let choice: PopupChoice
         let center: HexPoint
         let rect: CellRect

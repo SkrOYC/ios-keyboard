@@ -40,6 +40,7 @@ struct HexGeometry {
     private var rightOffset = 0.0
     private var split = false
     let keys = (0..<28).map { HexKey(slot: $0) }
+    private(set) var placedKeys: [PlacedKey] = []
 
     struct PlacedKey {
         let key: HexKey
@@ -49,28 +50,16 @@ struct HexGeometry {
         var slot: Int { key.slot }
     }
 
-    var placedKeys: [PlacedKey] {
-        keys.map { key in
-            let point = center(of: key)
-            return PlacedKey(key: key, center: point,
-                             polygon: polygon(center: point, apothem: apothem - stroke / 2), isDuplicate: false)
-        } + (split ? (12..<16).map { slot in
-            let key = HexKey(slot: slot)
-            var point = center(of: key)
-            point.x += rightOffset - leftOffset
-            return PlacedKey(key: key, center: point,
-                             polygon: polygon(center: point, apothem: apothem - stroke / 2), isDuplicate: true)
-        } : [])
-    }
-
     init(layout: HexLayout) {
-        self.init(width: layout.width, height: layout.height)
-        split = layout.isSplit
-        leftOffset = split ? 0 : (layout.width - 1320 * scale) / 2
-        rightOffset = split ? layout.width - 1320 * scale : leftOffset
+        self.init(width: layout.width, height: layout.height,
+                  split: layout.isSplit, splitWidth: layout.width)
     }
 
     init(width: Double = HexGeometry.designWidth, height: Double = HexGeometry.designHeight) {
+        self.init(width: width, height: height, split: false, splitWidth: width)
+    }
+
+    private init(width: Double, height: Double, split: Bool, splitWidth: Double) {
         precondition(width > 0 && height > 0)
         self.width = width
         let scale = min(width / Self.designWidth, height / Self.designHeight)
@@ -88,8 +77,20 @@ struct HexGeometry {
         columnPitch = pitch * horizontalScale
         x0 = (Self.designWidth * scale - (6 * columnPitch + 2 * radius)) / 2 + radius
         y0 = 14 * scale + apothem
-        leftOffset = (width - Self.designWidth * scale) / 2
-        rightOffset = leftOffset
+        self.split = split
+        leftOffset = split ? 0 : (width - Self.designWidth * scale) / 2
+        rightOffset = split ? splitWidth - Self.designWidth * scale : leftOffset
+        placedKeys = keys.map { key in
+            let point = center(of: key)
+            return PlacedKey(key: key, center: point,
+                             polygon: polygon(center: point, apothem: apothem - stroke / 2), isDuplicate: false)
+        } + (split ? (12..<16).map { slot in
+            let key = HexKey(slot: slot)
+            var point = center(of: key)
+            point.x += rightOffset - leftOffset
+            return PlacedKey(key: key, center: point,
+                             polygon: polygon(center: point, apothem: apothem - stroke / 2), isDuplicate: true)
+        } : [])
     }
 
     func center(of key: HexKey) -> HexPoint {
