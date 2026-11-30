@@ -412,10 +412,8 @@ final class HexKeyboardView: UIView {
     }
 
     private func pickerButton(_ title: String) -> UIButton {
-        var configuration = UIButton.Configuration.gray()
+        var configuration = UIButton.Configuration.glass()
         configuration.title = title
-        configuration.baseForegroundColor = .label
-        configuration.cornerStyle = .large
         let button = UIButton(configuration: configuration)
         button.titleLabel?.font = .preferredFont(forTextStyle: .body)
         return button
