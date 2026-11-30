@@ -24,14 +24,20 @@ enum DebugLog {
     }
 
     static func log(_ message: String) {
-        let mem = memoryFootprintMB().map { String(format: "%.1f MB", $0) } ?? "? MB"
-        let line = "\(mem) · \(message)"
+        let line: String
+        if let footprint = memoryFootprint() {
+            line = String(format: "%.1f MB · peak %.1f MB", footprint.current, footprint.peak) + " · \(message)"
+        } else {
+            line = "? MB · \(message)"
+        }
         for label in labels.allObjects { label.text = line }
         append("\(Date()) \(line)\n")
     }
 
     /// Physical memory footprint — the number iOS compares against the extension limit.
-    static func memoryFootprintMB() -> Double? {
+    static func memoryFootprintMB() -> Double? { memoryFootprint()?.current }
+
+    private static func memoryFootprint() -> (current: Double, peak: Double)? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) { pointer in
@@ -40,7 +46,7 @@ enum DebugLog {
             }
         }
         guard result == KERN_SUCCESS else { return nil }
-        return Double(info.phys_footprint) / 1_048_576
+        return (Double(info.phys_footprint) / 1_048_576, Double(info.ledger_phys_footprint_peak) / 1_048_576)
     }
 
     private static func append(_ text: String) {

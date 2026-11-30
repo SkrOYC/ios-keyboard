@@ -21,6 +21,15 @@ final class PopupPlateView: UIView {
 
     required init?(coder: NSCoder) { fatalError("Use init()") }
 
+    static func frame(for popup: PopupModel) -> CGRect {
+        var bounds = popup.entries.reduce(CGRect.null) { result, entry in
+            result.union(CGRect(x: entry.rect.x, y: entry.rect.y, width: entry.rect.width, height: entry.rect.height))
+        }
+        guard !bounds.isNull else { return .zero }
+        bounds = bounds.union(CGRect(x: popup.stemAnchor.x - 1, y: popup.stemAnchor.y - 1, width: 2, height: 2))
+        return bounds.insetBy(dx: -6, dy: -6)
+    }
+
     func update(popup: PopupModel, selected: Int?) {
         let structureChanged = popup != renderedPopup
         if structureChanged {
@@ -62,18 +71,20 @@ final class PopupPlateView: UIView {
             return
         }
         let radius = min(12, popup.cellWidth * 0.12)
-        plate = UIBezierPath(roundedRect: plateBounds, cornerRadius: radius)
+        let localPlateBounds = plateBounds.offsetBy(dx: -frame.minX, dy: -frame.minY)
+        plate = UIBezierPath(roundedRect: localPlateBounds, cornerRadius: radius)
         if let nearest = popup.entries.first {
             let stem = UIBezierPath()
-            stem.move(to: CGPoint(x: nearest.center.x - radius, y: plateBounds.maxY - 1))
-            stem.addLine(to: CGPoint(x: popup.stemAnchor.x, y: popup.stemAnchor.y))
-            stem.addLine(to: CGPoint(x: nearest.center.x + radius, y: plateBounds.maxY - 1))
+            stem.move(to: CGPoint(x: nearest.center.x - radius - Double(frame.minX), y: localPlateBounds.maxY - 1))
+            stem.addLine(to: CGPoint(x: popup.stemAnchor.x - Double(frame.minX), y: popup.stemAnchor.y - Double(frame.minY)))
+            stem.addLine(to: CGPoint(x: nearest.center.x + radius - Double(frame.minX), y: localPlateBounds.maxY - 1))
             stem.close()
             plate.append(stem)
         }
         for (index, entry) in popup.entries.enumerated() {
             let label = cells[index]
-            label.frame = CGRect(x: entry.rect.x, y: entry.rect.y, width: entry.rect.width, height: entry.rect.height).insetBy(dx: 2, dy: 2)
+            label.frame = CGRect(x: entry.rect.x - Double(frame.minX), y: entry.rect.y - Double(frame.minY),
+                                 width: entry.rect.width, height: entry.rect.height).insetBy(dx: 2, dy: 2)
             label.text = entry.choice == .capsLock ? "⇪" : entry.choice.label
             label.accessibilityLabel = entry.choice.label
             label.font = .systemFont(ofSize: min(26, popup.cellHeight * 0.45), weight: .medium)

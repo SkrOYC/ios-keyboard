@@ -301,7 +301,7 @@ final class HexKeyboardView: UIView {
                 addSubview(renderer)
             }
             let renderer = popupRenderers[id]!
-            renderer.frame = bounds
+            renderer.frame = PopupPlateView.frame(for: popup)
             renderer.update(popup: popup, selected: popup.selectedIndex(at: contact.location))
             coverage.append(renderer.plateBounds)
             if opened { onDiagnostic?(contact.startKey?.isPeriod == true ? "punctuation" : "mode options") }
