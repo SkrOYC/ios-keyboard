@@ -58,6 +58,6 @@ DebugLog and the strip compile only with `DEVTOOLS`. Debug and the sideload Rele
 
 ## Colour and material
 
-Keys retain native iOS 26 Liquid Glass with rounded hex silhouettes composed into one glass footprint; the system owns Clear/Tinted treatment. Popups are opaque, not glass, and their backing views are bounded to the plate and stem. Presets and Done use opaque adaptive buttons rather than glass to avoid transient compositing peaks. UIKit owns touch handling and accessible labels; decorative hosting surfaces cannot intercept input.
+Keys retain native iOS 26 Liquid Glass with rounded hex silhouettes composed into one glass footprint; the system owns Clear/Tinted treatment. Popups are opaque, not glass, and their backing views are bounded to the plate and stem. Presets and Done use native glass button configurations. UIKit owns touch handling and accessible labels; decorative hosting surfaces cannot intercept input.
 
 No key is highlighted before contact. Active accents use `tintColor`. Dark pressed faces have a visible SDR brightness lift, with an additional extended-range white lift using `UIColor` linear exposure when current and potential EDR headroom permit and Low Power Mode is off. Hosting layers request high dynamic range, constrained in Low Power Mode. The SDR lift remains visible without HDR. Light appearance darkens the pressed face. A 2.5% compression supplies a non-colour cue; custom animation respects Reduce Motion. HDR headroom and perceived intensity require physical hardware and cannot be verified from CI screenshots.
