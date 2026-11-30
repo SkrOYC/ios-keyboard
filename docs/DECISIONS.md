@@ -104,3 +104,4 @@ These decisions define the implementation and its verification. See [Implementat
 - D100: Extend rather than replace the phone and tablet probes and preserve popup video markers because new gestures and split copies need evidence without weakening lifecycle, archive, or IPA gates.
 - D101: Separate local simulator, CI, and device-only evidence because screenshots cannot verify HDR, physical gesture feel, host iPad framing, or termination persistence.
 - D102: Put presets and Done in one row for very short key views and recompose on resize because the minimum split scale cannot contain a stacked picker.
+- D103: Compose key silhouettes into one glass footprint, keep labels in UIKit, and bound popup backing stores tightly because simulator profiling attributes the extension's avoidable memory risk to compositing surfaces rather than typing state.
