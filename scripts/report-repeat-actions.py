@@ -12,7 +12,7 @@ ACTION = re.compile(r"delete(?: motion phase=(?:move|end) first=(?:true|false) t
 def actions(text):
     result = []
     for line in text.splitlines():
-        message = line.partition(" · ")[2]
+        message = line.rpartition(" · ")[2]
         if len(message) <= 160 and ACTION.fullmatch(message):
             result.append(message)
     return result[-40:]

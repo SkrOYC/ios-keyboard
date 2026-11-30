@@ -12,6 +12,7 @@ final class HexGlassRendererView: UIView {
     }
     private var renderedSize = CGSize.zero
     private var renderedSlots: Set<Int> = []
+    private var compressionDuration = 0.16
 
     init() {
         super.init(frame: .zero)
@@ -64,6 +65,7 @@ final class HexGlassRendererView: UIView {
     func setFeedback(pressed slots: Set<Int>) {
         let visible = slots.intersection(renderedSlots)
         guard visible != pressed else { return }
+        compressionDuration = visible.isEmpty ? 0.16 : 0.08
         pressed = visible
         render()
     }
@@ -76,7 +78,8 @@ final class HexGlassRendererView: UIView {
             && (window?.screen.potentialEDRHeadroom ?? 1) > 1
         let canvas = HexGlassCanvas(items: items, pressed: pressed,
                                     size: renderedSize, accent: Color(uiColor: tintColor),
-                                    exposure: highlightExposure, hdr: hdr)
+                                    exposure: highlightExposure, hdr: hdr,
+                                    compressionDuration: compressionDuration)
         let configuration = UIHostingConfiguration { canvas }
             .margins(.all, 0).minSize(width: 0, height: 0)
         if let content {
@@ -127,12 +130,17 @@ private struct HexGlassCanvas: View {
     let accent: Color
     let exposure: Double
     let hdr: Bool
+    let compressionDuration: Double
 
     var body: some View {
+        let compression = reduceMotion || pressed.isEmpty ? 0.0 : 1.0
+        let compressionScale = 1 - 0.025 * CGFloat(compression)
         ZStack {
             Color.clear
                 .frame(width: size.width, height: size.height)
-                .glassEffect(.regular, in: HexGlassFootprint(outline: compositeFootprint, size: size))
+                .glassEffect(.regular, in: CompositeHexGlassFootprint(items: items, pressed: pressed,
+                                                                       compression: compression, reduceMotion: reduceMotion,
+                                                                       size: size))
             ForEach(items) { item in
                 if pressed.contains(item.id) {
                     let shape = HexGlassFootprint(outline: item.footprint, size: item.frame.size)
@@ -145,7 +153,7 @@ private struct HexGlassCanvas: View {
                         shape.stroke(accent.opacity(0.8), lineWidth: 2)
                     }
                     .frame(width: item.frame.width, height: item.frame.height)
-                    .scaleEffect(reduceMotion ? 1 : 0.975)
+                    .scaleEffect(reduceMotion ? 1 : compressionScale)
                     .position(x: item.frame.midX, y: item.frame.midY)
                 }
             }
@@ -154,24 +162,41 @@ private struct HexGlassCanvas: View {
         .environment(\.layoutDirection, .leftToRight)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .animation(reduceMotion ? nil : .easeOut(duration: compressionDuration), value: pressed)
+    }
+}
+
+private struct CompositeHexGlassFootprint: Shape {
+    let items: [HexGlassItem]
+    let pressed: Set<Int>
+    var compression: Double
+    let reduceMotion: Bool
+    let size: CGSize
+
+    var animatableData: Double {
+        get { compression }
+        set { compression = newValue }
     }
 
-    private var compositeFootprint: CGPath {
+    func path(in rect: CGRect) -> Path {
         let composite = CGMutablePath()
+        let amount = max(0, min(1, compression))
         for item in items {
             guard pressed.contains(item.id), !reduceMotion else {
                 composite.addPath(item.canvasFootprint)
                 continue
             }
-            let scale: CGFloat = 0.975
-            var compression = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
-                                                tx: (1 - scale) * item.frame.midX,
-                                                ty: (1 - scale) * item.frame.midY)
-            if let compressed = item.canvasFootprint.copy(using: &compression) {
+            let scale = CGFloat(1 - 0.025 * amount)
+            var transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+                                              tx: (1 - scale) * item.frame.midX,
+                                              ty: (1 - scale) * item.frame.midY)
+            if let compressed = item.canvasFootprint.copy(using: &transform) {
                 composite.addPath(compressed)
             }
         }
-        return composite
+        let fit = CGAffineTransform(a: rect.width / size.width, b: 0, c: 0,
+                                    d: rect.height / size.height, tx: rect.minX, ty: rect.minY)
+        return Path(composite).applying(fit)
     }
 }
 
