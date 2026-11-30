@@ -27,7 +27,7 @@ final class PopupPlateView: UIView {
         }
         guard !bounds.isNull else { return .zero }
         bounds = bounds.union(CGRect(x: popup.stemAnchor.x - 1, y: popup.stemAnchor.y - 1, width: 2, height: 2))
-        return bounds.insetBy(dx: -6, dy: -6)
+        return bounds.insetBy(dx: -10, dy: -10)
     }
 
     func update(popup: PopupModel, selected: Int?) {
