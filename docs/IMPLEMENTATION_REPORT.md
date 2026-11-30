@@ -10,6 +10,14 @@ The keyboard implements uniform-scale unified/split layout, mirrored halves with
 
 The [material baseline run](https://github.com/SkrOYC/ios-keyboard/actions/runs/44016204422) establishes the preceding native-glass baseline, not verification of the split/gesture changes. The workflow retains four independent required jobs: phone light, phone dark, phone Increase Contrast (Debug), and tablet dark (Release). Each runs source gates, compilation, 33 Foundation tests, 8 UIKit tests, and one full Settings-to-typing UI probe: 42 tests per job. The phone-light job also archives the device app and validates the unsigned IPA. No tag or release is part of this change.
 
+## Memory-efficiency profiling
+
+A controlled macOS simulator comparison measured baseline `e8d302f` against the composite-glass optimization at `27adb99` on an iPhone 17 Pro iOS 26.5 simulator with Xcode 26.6. Cold Debug steady state improved from 39.8 to 34.2 MiB and the worst focused Debug lifetime peak improved from 53.7 to 37.0 MiB. Preset-picker peak improved from 53.7 to 36.7 MiB; punctuation-popup peak improved from 52.3 to 36.7 MiB. Settled cold IOSurface mappings fell from 28 regions/39.0 MiB virtual to 1 region/10.5 MiB virtual. Heap inventory changed from 28 `IOSurface._impl`, 28 `SwiftUI GlassItemView`, and 28 `HexGlassLabel` rows to 1, 1, and 0 respectively, while 33 `UILabel` rows remained as direct UIKit labels.
+
+Release spot checks showed the same direction: cold idle 40.2 to 34.3 MiB settled and picker lifetime peak 53.5 to 36.6 MiB. In-process `ledger_phys_footprint_peak` values matched host `footprint` peaks within about 0.1 MiB in interaction scenarios. Visual captures preserved hex silhouettes, label placement, pressed state, popup geometry, and picker presentation. A trial replacement of glass picker buttons with opaque adaptive controls produced no significant additional simulator-memory improvement, so native picker glass remains.
+
+These are still simulator measurements: IOSurface memory is zero resident/dirty there, so the virtual-byte reduction is architectural evidence rather than a one-to-one physical-device saving. Physical-device memory, HDR, feel, and termination behavior remain device-only checks.
+
 ## Local verification
 
 Local simulator commands used a command-local `XCODE_VERSION=26.6` override and a local Xcode installation alias; the repository pin remains 26.4.1. No CI checks were disabled or replaced by local results.
