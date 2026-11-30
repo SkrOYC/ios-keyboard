@@ -109,7 +109,8 @@ final class HexGlassRendererView: UIView {
             compressionValues.removeValue(forKey: id)
             compressionTargets.removeValue(forKey: id)
         }
-        if compressionTargets.isEmpty {
+        let settled = compressionTargets.allSatisfy { compressionValues[$0.key] == $0.value }
+        if settled {
             driver.invalidate()
             compressionDriver = nil
         }
