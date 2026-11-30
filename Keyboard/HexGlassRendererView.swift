@@ -5,14 +5,16 @@ import UIKit
 final class HexGlassRendererView: UIView {
     private var content: (UIView & UIContentView)?
     private var items: [HexGlassItem] = []
-    private var pressed: Set<Int> = []
+    private var compressionValues: [Int: Double] = [:]
+    private var compressionTargets: [Int: Double] = [:]
+    private var compressionDriver: CADisplayLink?
+    private var lastCompressionTimestamp: CFTimeInterval = 0
     private var surfaces: [HexGlassSurface] = []
     var highlightExposure = 1.0 {
         didSet { if oldValue != highlightExposure { render() } }
     }
     private var renderedSize = CGSize.zero
     private var renderedSlots: Set<Int> = []
-    private var compressionDuration = 0.16
 
     init() {
         super.init(frame: .zero)
@@ -64,9 +66,53 @@ final class HexGlassRendererView: UIView {
 
     func setFeedback(pressed slots: Set<Int>) {
         let visible = slots.intersection(renderedSlots)
-        guard visible != pressed else { return }
-        compressionDuration = visible.isEmpty ? 0.16 : 0.08
-        pressed = visible
+        let currentlyPressed = Set(compressionTargets.filter { $0.value == 1 }.map(\.key))
+        guard visible != currentlyPressed else { return }
+        for id in visible {
+            compressionTargets[id] = 1
+            compressionValues[id] = compressionValues[id] ?? 0
+        }
+        for (id, target) in compressionTargets where target == 1 && !visible.contains(id) {
+            compressionTargets[id] = 0
+        }
+        if UIAccessibility.isReduceMotionEnabled {
+            compressionTargets = compressionTargets.filter { $0.value == 1 }
+            compressionValues = compressionTargets.mapValues { _ in 1 }
+            compressionDriver?.invalidate()
+            compressionDriver = nil
+        } else {
+            startCompressionDriverIfNeeded()
+        }
+        render()
+    }
+
+    private func startCompressionDriverIfNeeded() {
+        guard compressionDriver == nil, !compressionTargets.isEmpty else { return }
+        lastCompressionTimestamp = 0
+        let driver = CADisplayLink(target: self, selector: #selector(advanceCompression(_:)))
+        driver.add(to: .main, forMode: .common)
+        compressionDriver = driver
+    }
+
+    @objc private func advanceCompression(_ driver: CADisplayLink) {
+        let delta = lastCompressionTimestamp == 0 ? driver.duration : driver.timestamp - lastCompressionTimestamp
+        lastCompressionTimestamp = driver.timestamp
+        var completed: [Int] = []
+        for (id, target) in compressionTargets {
+            let current = compressionValues[id] ?? 0
+            let rate = delta / (target == 1 ? 0.08 : 0.16)
+            let next = target == 1 ? min(1, current + rate) : max(0, current - rate)
+            compressionValues[id] = next
+            if target == 0 && next == 0 { completed.append(id) }
+        }
+        for id in completed {
+            compressionValues.removeValue(forKey: id)
+            compressionTargets.removeValue(forKey: id)
+        }
+        if compressionTargets.isEmpty {
+            driver.invalidate()
+            compressionDriver = nil
+        }
         render()
     }
 
@@ -76,10 +122,10 @@ final class HexGlassRendererView: UIView {
         layer.preferredDynamicRange = lowPower ? .constrainedHigh : .high
         let hdr = !lowPower && (window?.screen.currentEDRHeadroom ?? 1) > 1
             && (window?.screen.potentialEDRHeadroom ?? 1) > 1
-        let canvas = HexGlassCanvas(items: items, pressed: pressed,
+        let canvas = HexGlassCanvas(items: items,
                                     size: renderedSize, accent: Color(uiColor: tintColor),
                                     exposure: highlightExposure, hdr: hdr,
-                                    compressionDuration: compressionDuration)
+                                    compression: compressionValues)
         let configuration = UIHostingConfiguration { canvas }
             .margins(.all, 0).minSize(width: 0, height: 0)
         if let content {
@@ -125,24 +171,20 @@ private struct HexGlassCanvas: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     let items: [HexGlassItem]
-    let pressed: Set<Int>
     let size: CGSize
     let accent: Color
     let exposure: Double
     let hdr: Bool
-    let compressionDuration: Double
+    let compression: [Int: Double]
 
     var body: some View {
-        let compression = reduceMotion || pressed.isEmpty ? 0.0 : 1.0
-        let compressionScale = 1 - 0.025 * CGFloat(compression)
         ZStack {
             Color.clear
                 .frame(width: size.width, height: size.height)
-                .glassEffect(.regular, in: CompositeHexGlassFootprint(items: items, pressed: pressed,
-                                                                       compression: compression, reduceMotion: reduceMotion,
-                                                                       size: size))
+                .glassEffect(.regular, in: CompositeHexGlassFootprint(items: items, compression: compression,
+                                                                       reduceMotion: reduceMotion, size: size))
             ForEach(items) { item in
-                if pressed.contains(item.id) {
+                if compression[item.id] != nil {
                     let shape = HexGlassFootprint(outline: item.footprint, size: item.frame.size)
                     ZStack {
                         shape.fill(colorScheme == .dark ? Color.white.opacity(0.24) : Color.black.opacity(0.14))
@@ -153,7 +195,7 @@ private struct HexGlassCanvas: View {
                         shape.stroke(accent.opacity(0.8), lineWidth: 2)
                     }
                     .frame(width: item.frame.width, height: item.frame.height)
-                    .scaleEffect(reduceMotion ? 1 : compressionScale)
+                    .scaleEffect(reduceMotion ? 1 : 1 - 0.025 * CGFloat(compression[item.id] ?? 0))
                     .position(x: item.frame.midX, y: item.frame.midY)
                 }
             }
@@ -162,27 +204,20 @@ private struct HexGlassCanvas: View {
         .environment(\.layoutDirection, .leftToRight)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .animation(reduceMotion ? nil : .easeOut(duration: compressionDuration), value: pressed)
     }
 }
 
 private struct CompositeHexGlassFootprint: Shape {
     let items: [HexGlassItem]
-    let pressed: Set<Int>
-    var compression: Double
+    let compression: [Int: Double]
     let reduceMotion: Bool
     let size: CGSize
 
-    var animatableData: Double {
-        get { compression }
-        set { compression = newValue }
-    }
-
     func path(in rect: CGRect) -> Path {
         let composite = CGMutablePath()
-        let amount = max(0, min(1, compression))
         for item in items {
-            guard pressed.contains(item.id), !reduceMotion else {
+            let amount = reduceMotion ? 0 : max(0, min(1, compression[item.id] ?? 0))
+            guard amount > 0 else {
                 composite.addPath(item.canvasFootprint)
                 continue
             }
