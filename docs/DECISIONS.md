@@ -80,7 +80,7 @@ These decisions define the implementation and its verification. See [Implementat
 - D76: Disable custom motion under Reduce Motion because the keyboard must respect the system preference.
 - D77 (extended by D93): Suppress covered base glyphs while punctuation is open because overlapping letters compete with popup labels.
 - D78 (superseded by D93): Mount popup content before applying glass because the first hold needs visible choices even during material appearance.
-- D79: Use native glass button configurations for presets because standard controls provide platform appearance and interaction.
+- D79: Use native glass button configurations for presets because standard controls provide platform appearance and interaction. Superseded by D104.
 - D80: Use neutral glass for Done because it dismisses without applying changes and the prominent title had poor visual contrast.
 - D81: Require separate light, dark, and contrast iPhone probes because each appearance needs direct functional and screenshot evidence.
 - D82: Wait for finite on-screen geometry before hittability because remote accessibility bridges can expose invalid startup frames.
@@ -105,3 +105,4 @@ These decisions define the implementation and its verification. See [Implementat
 - D101: Separate local simulator, CI, and device-only evidence because screenshots cannot verify HDR, physical gesture feel, host iPad framing, or termination persistence.
 - D102: Put presets and Done in one row for very short key views and recompose on resize because the minimum split scale cannot contain a stacked picker.
 - D103: Compose key silhouettes into one glass footprint, keep labels in UIKit, and bound popup backing stores tightly because simulator profiling attributes the extension's avoidable memory risk to compositing surfaces rather than typing state.
+- D104: Use opaque adaptive picker buttons instead of glass because preset-picker opening was the largest measured transient compositing peak and picker choices do not need material feedback.
