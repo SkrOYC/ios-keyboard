@@ -15,6 +15,7 @@ class RepeatDiagnosticsTests(unittest.TestCase):
         text = f"time 30 MB · {motion}\ntime 30 MB · delete\ntime 30 MB · insert private-text\nprivate-text"
         self.assertEqual(module.actions(text), [motion, "delete"])
         self.assertEqual(module.actions("time 30 MB · delete private-text"), [])
+        self.assertEqual(module.actions(f"time 30 MB · peak 51.5 MB · {motion}\ntime 30 MB · peak 51.5 MB · delete"), [motion, "delete"])
         self.assertEqual(module.actions("time 30 MB · delete motion phase=private first=true travel=-1.0 count=1"), [])
 
     def test_empty_malformed_and_bounded(self):
