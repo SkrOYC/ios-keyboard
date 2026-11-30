@@ -129,11 +129,15 @@ final class KeyboardViewTests: XCTestCase {
     func testPopupPlateIsDecorativeAndSelectionHasAnOutline() {
         let view = PopupPlateView()
         let popup = PopupModel(geometry: HexGeometry(width: 390, height: 260), includesGlobe: true)
+        view.frame = PopupPlateView.frame(for: popup)
         view.update(popup: popup, selected: nil)
         XCTAssertFalse(view.isUserInteractionEnabled)
         XCTAssertTrue(view.accessibilityElementsHidden)
         let labels = view.subviews.compactMap { $0 as? UILabel }
         XCTAssertEqual(labels.map(\.text), [",", "?", "!", "'", "🌐"])
+        XCTAssertLessThan(view.frame.width, 390)
+        XCTAssertEqual(labels[0].frame.midX + view.frame.minX, popup.entries[0].center.x, accuracy: 0.001)
+        XCTAssertEqual(labels[0].frame.midY + view.frame.minY, popup.entries[0].center.y, accuracy: 0.001)
         XCTAssertTrue(labels.allSatisfy { $0.layer.borderWidth == 0 })
         view.update(popup: popup, selected: 1)
         XCTAssertEqual(labels[1].layer.borderWidth, 2)
