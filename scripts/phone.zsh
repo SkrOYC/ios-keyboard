@@ -2,12 +2,12 @@
 set -euo pipefail
 
 print 'Checking the USB connection and pairing without Apple credentials.'
-devices=$(idevice_id -l)
-if [[ -z $devices ]]; then
+if ! devices=$(idevice_id -l 2>/dev/null) || [[ -z $devices ]]; then
   print -u2 'No iPhone or iPad is visible through usbmuxd. Connect and unlock the device, tap Trust, and ensure the host usbmuxd service is running.'
   exit 1
 fi
-if [[ ${#${(f)devices}} != 1 ]]; then
+device_lines=(${(f)devices})
+if [[ ${#device_lines} != 1 ]]; then
   print -u2 'Connect one iPhone or iPad for this check.'
   exit 1
 fi
